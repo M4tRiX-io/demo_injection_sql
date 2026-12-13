@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Démo Injection SQL</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .card {
+            background: white;
+            padding: 2rem;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 500px;
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            margin-bottom: 1rem;
+        }
+        .status {
+            font-weight: bold;
+            margin-bottom: 1.5rem;
+            padding: 8px;
+            border-radius: 5px;
+            display: inline-block;
+        }
+        .buggy { background-color: #ff7675; color: white; }
+        .fixed { background-color: #55efc4; color: #2d3436; }
+
+        input[type="text"] {
+            width: 70%;
+            padding: 10px;
+            border: 2px solid #dfe6e9;
+            border-radius: 5px;
+            outline: none;
+        }
+        button {
+            padding: 10px 20px;
+            background-color: #0984e3;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        button:hover { background-color: #74b9ff; }
+
+        table {
+            width: 100%;
+            margin-top: 20px;
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+        .footer {
+            margin-top: 20px;
+            font-size: 0.9rem;
+            color: #636e72;
+            text-align: center;
+        }
+        a { color: #0984e3; text-decoration: none; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h1>🔍 Démonstration : Injection SQL</h1>
+    
+    <div>Mode actuel : 
+        <span class="{{ 'buggy' if mode == 'buggy' else 'fixed' }}">
+            {{ "FAILLE (Buggy)" if mode == 'buggy' else "CORRIGÉ (Fix)" }}
+        </span>
+    </div>
+
+    <p>Tapez un nom d'utilisateur :</p>
+    <form method="POST">
+        <input type="text" name="user_input" placeholder="Ex: Admin ou 'OR '1'='1 --" value="{{ user_input }}">
+        <button type="submit">Rechercher</button>
+    </form>
+
+    {% if results %}
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nom</th>
+                <th>Mot de passe</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in results %}
+            <tr>
+                <td>{{ row[0] }}</td>
+                <td>{{ row[1] }}</td>
+                <td>{{ row[2] }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p style="color: #b2bec3; margin-top: 20px;">Aucun résultat trouvé.</p>
+    {% endif %}
+
+    <div class="footer">
+        Cliquez ici pour voir la version corrigée : 
+        <a href="/fix">Passer au mode "Fix"</a>
+    </div>
+</div>
+
+</body>
+</html>
