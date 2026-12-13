@@ -1,70 +1,90 @@
-from flask import Flask, render_template, request
+import os
 import sqlite3
+from flask import Flask, render_template, request
 
 app = Flask(__name__)
 
 
-def init_db():
-    # Connexion en mémoire (parfait pour une démo rapide)
-    # Pour tout afficher il faut écrure ' OR '1'='1' --
-    conn = sqlite3.connect(':memory:', check_same_thread=False)
-    cursor = conn.cursor()
-    cursor.execute("CREATE TABLE users (id INTEGER, name TEXT, password TEXT)")
+def init_db() -> sqlite3.Connection:
+    """Initialise une base SQLite en mémoire avec des données de démonstration."""
+    conn = sqlite3.connect(":memory:", check_same_thread=False)
+    conn.row_factory = sqlite3.Row
 
-    data = [
-        (1, 'Admin', 'secret123'),
-        (2, 'User_A', 'pass456'),
-        (3, 'User_B', 'pass789'),
-        (4, 'Guest', 'welcome'),
-    ]
-    cursor.executemany("INSERT INTO users VALUES (?, ?, ?)", data)
-    conn.commit()
+    with conn:
+        conn.execute(
+            """
+            CREATE TABLE users (
+                id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                password TEXT NOT NULL
+            )
+            """
+        )
+        users_data = [
+            (1, "Admin", "secret123"),
+            (2, "User_A", "pass456"),
+            (3, "User_B", "pass789"),
+            (4, "Guest", "welcome"),
+        ]
+        conn.executemany(
+            "INSERT INTO users (id, name, password) VALUES (?, ?, ?)",
+            users_data,
+        )
+
     return conn
 
 
-# Initialisation de la base de données
 db_connection = init_db()
 
 
-@app.route('/', methods=['GET', 'POST'])
+def search_users(user_input: str, mode: str) -> tuple[list[sqlite3.Row], str]:
+    """Exécute la recherche selon le mode ('buggy' ou 'fixed') et retourne (résultats, sql_affiché)."""
+    cursor = db_connection.cursor()
+
+    if mode == "buggy":
+        # Vulnérable : concaténation / interpolation directe de l'entrée utilisateur
+        executed_sql = (
+            f"SELECT * FROM users WHERE name = '{user_input}' AND password = 'secret123';"
+        )
+        cursor.execute(executed_sql)
+        display_sql = executed_sql
+    else:
+        # Sécurisé : requête paramétrée avec placeholders '?'
+        sql = "SELECT * FROM users WHERE name = ? AND password = ?"
+        cursor.execute(sql, (user_input, "secret123"))
+        display_sql = f"{sql}  |  params = ({user_input!r}, 'secret123')"
+
+    return cursor.fetchall(), display_sql
+
+
+def handle_search(mode: str):
+    results = []
+    user_input = ""
+    executed_sql = ""
+
+    if request.method == "POST":
+        user_input = request.form.get("user_input", "")
+        results, executed_sql = search_users(user_input, mode)
+
+    return render_template(
+        "index.html",
+        results=results,
+        user_input=user_input,
+        mode=mode,
+        executed_sql=executed_sql,
+    )
+
+
+@app.route("/", methods=["GET", "POST"])
 def index():
-    results = []
-    mode = "buggy"
-    user_input = ""
-
-    if request.method == 'POST':
-        user_input = request.form.get('user_input', '')
-        mode = request.form.get('mode', 'buggy')
-        cursor = db_connection.cursor()
-
-        if mode == "buggy":
-            # Vulnérable : interpolation directe dans la chaîne SQL
-            query = f"SELECT * FROM users WHERE name = '{user_input}' AND password = 'secret123';"
-            cursor.execute(query)
-        else:
-            # Sécurisé : requêtes paramétrées
-            query = "SELECT * FROM users WHERE name = ? AND password = ?"
-            cursor.execute(query, (user_input, 'secret123'))
-
-        results = cursor.fetchall()
-
-    return render_template('index.html', results=results, user_input=user_input, mode=mode)
+    return handle_search("buggy")
 
 
-@app.route('/fix', methods=['GET', 'POST'])
+@app.route("/fix", methods=["GET", "POST"])
 def fix():
-    results = []
-    user_input = ""
-
-    if request.method == 'POST':
-        user_input = request.form.get('user_input', '')
-        cursor = db_connection.cursor()
-        query = "SELECT * FROM users WHERE name = ? AND password = ?"
-        cursor.execute(query, (user_input, 'secret123'))
-        results = cursor.fetchall()
-
-    return render_template('index.html', results=results, user_input=user_input, mode="fixed")
+    return handle_search("fixed")
 
 
-if __name__ == '__main__':
-    app.run(debug=True)
+if __name__ == "__main__":
+    debug_enabled = os.environ.get("FLASK_DEBUG", "1") == "1"
+    app.run(debug=debug_enabled)

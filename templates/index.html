@@ -11,85 +11,127 @@
             display: flex;
             justify-content: center;
             align-items: center;
-            height: 100vh;
+            min-height: 100vh;
             margin: 0;
+            padding: 1rem;
         }
         .card {
             background: white;
             padding: 2rem;
             border-radius: 15px;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
             width: 100%;
-            max-width: 500px;
+            max-width: 560px;
         }
         h1 {
             color: #2c3e50;
             text-align: center;
+            margin-top: 0;
             margin-bottom: 1rem;
         }
         .status {
             font-weight: bold;
-            margin-bottom: 1.5rem;
-            padding: 8px;
-            border-radius: 5px;
+            padding: 6px 12px;
+            border-radius: 6px;
             display: inline-block;
+            font-size: 0.9rem;
         }
         .buggy { background-color: #ff7675; color: white; }
         .fixed { background-color: #55efc4; color: #2d3436; }
 
+        .search-form {
+            display: flex;
+            gap: 8px;
+            margin-top: 0.75rem;
+        }
         input[type="text"] {
-            width: 70%;
-            padding: 10px;
+            flex: 1;
+            padding: 10px 12px;
             border: 2px solid #dfe6e9;
-            border-radius: 5px;
+            border-radius: 6px;
             outline: none;
+            font-size: 0.95rem;
+        }
+        input[type="text"]:focus {
+            border-color: #0984e3;
         }
         button {
-            padding: 10px 20px;
+            padding: 10px 18px;
             background-color: #0984e3;
             color: white;
             border: none;
-            border-radius: 5px;
+            border-radius: 6px;
             cursor: pointer;
-            transition: background 0.3s;
+            font-weight: 600;
+            transition: background 0.2s;
         }
         button:hover { background-color: #74b9ff; }
 
+        .sql-box {
+            margin-top: 1rem;
+            padding: 10px 12px;
+            background: #1e272e;
+            color: #f5f6fa;
+            border-radius: 8px;
+            font-family: Consolas, Monaco, monospace;
+            font-size: 0.82rem;
+            overflow-x: auto;
+        }
+
         table {
             width: 100%;
-            margin-top: 20px;
+            margin-top: 1.25rem;
             border-collapse: collapse;
         }
         th, td {
-            padding: 12px;
+            padding: 10px 12px;
             text-align: left;
             border-bottom: 1px solid #eee;
         }
+        th {
+            color: #2c3e50;
+            font-size: 0.9rem;
+        }
+        .empty {
+            color: #95a5a6;
+            margin-top: 1.25rem;
+            font-size: 0.95rem;
+        }
         .footer {
-            margin-top: 20px;
+            margin-top: 1.5rem;
             font-size: 0.9rem;
             color: #636e72;
             text-align: center;
         }
-        a { color: #0984e3; text-decoration: none; }
+        a { color: #0984e3; text-decoration: none; font-weight: 600; }
+        a:hover { text-decoration: underline; }
     </style>
 </head>
 <body>
 
 <div class="card">
     <h1>🔍 Démonstration : Injection SQL</h1>
-    
-    <div>Mode actuel : 
-        <span class="{{ 'buggy' if mode == 'buggy' else 'fixed' }}">
+
+    <div>
+        Mode actuel :
+        <span class="status {{ 'buggy' if mode == 'buggy' else 'fixed' }}">
             {{ "FAILLE (Buggy)" if mode == 'buggy' else "CORRIGÉ (Fix)" }}
         </span>
     </div>
 
-    <p>Tapez un nom d'utilisateur :</p>
-    <form method="POST">
-        <input type="text" name="user_input" placeholder="Ex: Admin ou 'OR '1'='1 --" value="{{ user_input }}">
+    <form method="POST" class="search-form">
+        <input
+            type="text"
+            name="user_input"
+            placeholder="Ex: Admin ou ' OR '1'='1' --"
+            value="{{ user_input }}"
+        >
         <button type="submit">Rechercher</button>
     </form>
+
+    {% if executed_sql %}
+    <div class="sql-box">{{ executed_sql }}</div>
+    {% endif %}
 
     {% if results %}
     <table>
@@ -103,20 +145,23 @@
         <tbody>
             {% for row in results %}
             <tr>
-                <td>{{ row[0] }}</td>
-                <td>{{ row[1] }}</td>
-                <td>{{ row[2] }}</td>
+                <td>{{ row["id"] }}</td>
+                <td>{{ row["name"] }}</td>
+                <td>{{ row["password"] }}</td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
     {% else %}
-    <p style="color: #b2bec3; margin-top: 20px;">Aucun résultat trouvé.</p>
+    <p class="empty">Aucun résultat trouvé.</p>
     {% endif %}
 
     <div class="footer">
-        Cliquez ici pour voir la version corrigée : 
-        <a href="/fix">Passer au mode "Fix"</a>
+        {% if mode == "buggy" %}
+            Tester la version sécurisée : <a href="/fix">Passer au mode "Fix"</a>
+        {% else %}
+            Revenir à la version vulnérable : <a href="/">Passer au mode "Buggy"</a>
+        {% endif %}
     </div>
 </div>
 
