@@ -377,32 +377,3 @@ Si tu ajoutes des sessions utilisateur ou des formulaires authentifiés, configu
     app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or os.urandom(32)
     csrf = CSRFProtect(app)
 
----
-
-## 🐙 Workflow Git et déploiement sur GitHub
-
-### 1. Créer un fichier `.gitignore` (bonne pratique avant le premier commit)
-
-Évite d'envoyer ton environnement virtuel `venv/` ou les caches Python `__pycache__/` sur GitHub :
-
-    # Créer le fichier .gitignore depuis le terminal
-    echo -e "venv/\n__pycache__/\n*.pyc\n*.db" > .gitignore
-
-### 2. Initialiser le dépôt local et pousser sur GitHub
-
-1. Crée un dépôt vide sur [github.com/new](https://github.com/new) (sans cocher *Add a README*).
-2. Exécute ces commandes dans le dossier `demo_sql/` :
-
-       git init
-       git branch -M main
-       git add .
-       git commit -m "Initialisation : démo injection SQL (Flask/SQLite) et documentation complète"
-       git remote add origin https://github.com/TON_UTILISATEUR/NOM_DU_REPO.git
-       git push -u origin main
-
-### 3. Mettre à jour le dépôt après une modification
-
-    git status
-    git add .
-    git commit -m "Mise à jour du code ou du README"
-    git push
