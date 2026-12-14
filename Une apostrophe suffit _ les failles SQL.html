@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Une apostrophe suffit : les failles SQL</title>
+  <meta name="claude:search"
+    content="Site de présentation en français sur les failles d’injection SQL. On attaque une boutique fictive simulée (connexion, recherche), on voit les données exposées, puis on active la protection. Style clair avec bandes jaunes de chantier.">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;900&family=IBM+Plex+Mono:wght@400;600&display=swap"
+    rel="stylesheet">
+  <style>
+    :root {
+      --bg: #eef0f2;
+      --panel: #fff;
+      --ink: #141414;
+      --mut: #565b63;
+      --line: #141414;
+      --hz: #ffd000;
+      --red: #c4141c;
+      --green: #0a7a45;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px)
+    }
+
+    @media(prefers-color-scheme:dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #17181a;
+        --panel: #222427;
+        --ink: #f3f3f0;
+        --mut: #b1b5bc;
+        --line: #6b7078;
+        --red: #ff7b80;
+        --green: #63dca0;
+        color-scheme: dark
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #17181a;
+      --panel: #222427;
+      --ink: #f3f3f0;
+      --mut: #b1b5bc;
+      --line: #6b7078;
+      --red: #ff7b80;
+      --green: #63dca0;
+      color-scheme: dark
+    }
+
+    * {
+      box-sizing: border-box
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: env(safe-area-inset-top, 0px)
+    }
+
+    @media(prefers-reduced-motion:reduce) {
+      html {
+        scroll-behavior: auto
+      }
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 19px/1.55 Archivo, system-ui, sans-serif
+    }
+
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      padding: 14px 6vw;
+      font-size: 16px
+    }
+
+    nav b {
+      margin-right: auto
+    }
+
+    a {
+      color: inherit
+    }
+
+    section {
+      min-height: 72vh;
+      padding: 5vh 6vw;
+      display: none;
+      flex-direction: column;
+      justify-content: center
+    }
+
+    section.on {
+      display: flex
+    }
+
+    nav a[aria-current] {
+      background: var(--hz);
+      color: #141414;
+      font-weight: 900
+    }
+
+    .pager {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      padding: 0 6vw 24px
+    }
+
+    .big {
+      font-size: 22px;
+      line-height: 2
+    }
+
+    s {
+      opacity: .45
+    }
+
+    section>* {
+      width: 100%;
+      max-width: 1100px;
+      margin-left: auto;
+      margin-right: auto
+    }
+
+    h1 {
+      font-weight: 900;
+      font-size: clamp(3rem, 9vw, 7.5rem);
+      line-height: .95;
+      letter-spacing: -.03em;
+      margin-top: 0;
+      margin-bottom: 28px
+    }
+
+    h2 {
+      font-weight: 900;
+      font-size: clamp(2rem, 4.5vw, 3.4rem);
+      line-height: 1.05;
+      margin-top: 0;
+      margin-bottom: 22px
+    }
+
+    .hz {
+      height: 22px;
+      background: repeating-linear-gradient(-45deg, var(--hz) 0 22px, #141414 22px 44px)
+    }
+
+    .cols {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px
+    }
+
+    .card {
+      background: var(--panel);
+      border: 2px solid var(--line);
+      padding: 22px;
+      min-width: 0
+    }
+
+    .card h3 {
+      margin: 0 0 8px
+    }
+
+    .go {
+      display: inline-block;
+      width: auto;
+      margin-left: max(0px, calc(50% - 550px));
+      align-self: flex-start;
+      background: var(--hz);
+      color: #141414;
+      font-weight: 900;
+      text-decoration: none;
+      padding: 14px 26px;
+      border: 2px solid #141414
+    }
+
+    button,
+    input {
+      font: inherit;
+      font-size: 17px;
+      padding: 10px 14px;
+      border: 2px solid var(--line);
+      background: var(--panel);
+      color: var(--ink)
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 600
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    a:focus-visible {
+      outline: 3px solid #2563eb;
+      outline-offset: 2px
+    }
+
+    button[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--panel)
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px
+    }
+
+    .shield {
+      margin-left: auto
+    }
+
+    .bar {
+      border: 2px solid var(--line);
+      border-bottom: 0;
+      background: var(--line);
+      color: #fff;
+      padding: 6px 14px;
+      font: 15px 'IBM Plex Mono', monospace
+    }
+
+    .shop input {
+      width: 100%;
+      margin-bottom: 10px
+    }
+
+    .shop .send {
+      background: var(--hz);
+      color: #141414;
+      border-color: #141414
+    }
+
+    pre,
+    code,
+    .mono {
+      font-family: 'IBM Plex Mono', monospace
+    }
+
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: #141414;
+      color: #f3f3f0;
+      padding: 18px;
+      font-size: 16px;
+      margin: 0 0 14px
+    }
+
+    mark {
+      background: var(--hz);
+      color: #141414
+    }
+
+    .off {
+      opacity: .45
+    }
+
+    .status {
+      font-weight: 900;
+      font-size: 24px
+    }
+
+    .bad {
+      color: var(--red)
+    }
+
+    .good {
+      color: var(--green)
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 16px
+    }
+
+    td {
+      border-bottom: 1px solid var(--line);
+      padding: 5px 8px;
+      overflow-wrap: anywhere
+    }
+
+    .loot {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 20px
+    }
+
+    .loot div {
+      border: 2px dashed var(--line);
+      padding: 12px
+    }
+
+    .loot .hit {
+      border: 2px solid var(--red);
+      color: var(--red);
+      font-weight: 900
+    }
+  </style>
+</head>
+
+<body>
+  <div class="hz"></div>
+  <nav><b>Présentation Prologin</b><a href="#accueil">Accueil</a><a href="#danger">Le danger</a><a
+      href="#owasp">OWASP</a><a href="#reel">Cas réel</a><a href="#types">Types</a><a href="#admin">Attaque admin</a><a
+      href="#demo">Vol de données</a><a href="#cause">La cause</a><a href="#preparees">Requêtes préparées</a><a
+      href="#langages">Langages</a><a href="#pieges">Pièges</a><a href="#defense">Défense</a><a href="#quiz">Quiz</a>
+  </nav>
+
+  <section id="accueil">
+    <h1>Une apostrophe suffit.</h1>
+    <p style="font-size:26px">Sur un site mal protégé, un simple champ de texte peut ouvrir la base de données.
+      Voyons-le en direct.</p>
+    <a class="go" href="#admin">Lancer l’attaque</a>
+  </section>
+
+  <section id="danger">
+    <h2>Ce qu’une faille SQL met en danger</h2>
+    <div class="cols">
+      <div class="card">
+        <h3>Les comptes</h3>
+        <p>Se connecter à la place d’un autre, y compris un administrateur.</p>
+      </div>
+      <div class="card">
+        <h3>Les données personnelles</h3>
+        <p>Lire des informations qui ne devaient jamais sortir, avec des conséquences légales (RGPD).</p>
+      </div>
+      <div class="card">
+        <h3>L’intégrité du site</h3>
+        <p>Selon le code et les droits du compte : modifier ou supprimer des données.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="owasp">
+    <h2>Classement OWASP : 5e risque sur 10</h2>
+    <p>L’injection SQL fait partie de la catégorie <b>A05:2025 Injection</b> du Top 10 OWASP, la référence des risques
+      des applications web. Le rang concerne toute la catégorie, pas le SQL seul.</p>
+    <div class="cols">
+      <ol class="card" style="margin:0;padding-left:52px">
+        <li>Contrôle d’accès défaillant</li>
+        <li>Mauvaise configuration de sécurité</li>
+        <li>Défaillances de la chaîne logicielle</li>
+        <li>Défaillances cryptographiques</li>
+        <li><mark><b>Injection (dont SQL)</b></mark></li>
+        <li>Conception non sécurisée</li>
+        <li>Défaillances d’authentification</li>
+        <li>Atteintes à l’intégrité des logiciels et des données</li>
+        <li>Défaillances de journalisation et d’alerte</li>
+        <li>Mauvaise gestion des conditions exceptionnelles</li>
+      </ol>
+      <div class="card">
+        <h3>Plus de 14 000 CVE</h3>
+        <p>Le nombre de vulnérabilités publiées liées à l’injection SQL, que l’OWASP décrit comme peu fréquente mais à
+          fort impact.</p>
+        <h3 style="margin-top:20px">De la 3e à la 5e place</h3>
+        <p>La catégorie recule depuis l’édition 2021, mais reste dans le Top 10.</p>
+        <p><a href="https://owasp.org/Top10/2025/A05_2025-Injection/" target="_blank" rel="noopener">Source : OWASP
+            A05:2025</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="reel">
+    <h2>Un cas réel : TalkTalk, 2015</h2>
+    <p>Un opérateur britannique se fait voler des données clients par injection SQL, via d’anciennes pages héritées d’un
+      rachat.</p>
+    <div class="cols">
+      <div class="card">
+        <h3>156 959 clients</h3>
+        <p>Noms, adresses, dates de naissance, contacts et, pour une partie, données bancaires.</p>
+      </div>
+      <div class="card">
+        <h3>400 000 £ d’amende</h3>
+        <p>Infligée en 2016 par l’ICO, l’autorité britannique de protection des données.</p>
+      </div>
+      <div class="card">
+        <h3>Deux alertes manquées</h3>
+        <p>Des attaques en juillet et septembre 2015 n’avaient pas été repérées, faute de surveillance.</p>
+      </div>
+    </div>
+    <p style="margin-top:20px"><b>La leçon :</b> les vieilles pages oubliées doivent être inventoriées, mises à jour et
+      surveillées. <a
+        href="https://ico.org.uk/about-the-ico/media-centre/talktalk-cyber-attack-how-the-ico-investigation-unfolded"
+        target="_blank" rel="noopener">Source : ICO</a></p>
+  </section>
+
+  <section id="types">
+    <h2>Les formes d’injection SQL</h2>
+    <div class="cols">
+      <div class="card">
+        <h3>Contournement</h3>
+        <p>La condition est modifiée pour entrer sans mot de passe. C’est l’attaque admin.</p>
+      </div>
+      <div class="card">
+        <h3>UNION</h3>
+        <p>Des lignes d’une autre table s’ajoutent aux résultats affichés.</p>
+      </div>
+      <div class="card">
+        <h3>Par les erreurs</h3>
+        <p>Les messages d’erreur détaillés révèlent la structure de la base.</p>
+      </div>
+      <div class="card">
+        <h3>À l’aveugle</h3>
+        <p>Rien ne s’affiche, mais l’attaquant déduit des réponses du comportement ou du temps de réponse.</p>
+      </div>
+    </div>
+    <p style="margin-top:20px">Masquer les erreurs ne suffit donc pas : il faut supprimer la faille.</p>
+  </section>
+
+  <section id="admin">
+    <h2>Prendre le compte admin sans mot de passe</h2>
+    <div class="row" id="steps"><button data-s="0">1. Connexion normale</button><button data-s="1">2. Mauvais mot de
+        passe</button><button data-s="2">3. L’attaque</button><button data-s="3">4. Avec protection</button></div>
+    <div class="cols">
+      <div class="card shop">
+        <h3>Ce que l’on tape</h3><label>Identifiant<input id="u" readonly class="mono"></label><label>Mot de passe<input
+            id="m" readonly class="mono"></label><button class="send" id="log">Se connecter</button>
+        <p class="status" id="res" aria-live="polite"></p>
+      </div>
+      <div class="card">
+        <h3>Ce que lit la base de données</h3>
+        <pre class="big" id="q"></pre>
+        <p id="why"></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="demo">
+    <h2>Voler des données par la recherche</h2>
+    <p>Site fictif, entièrement simulé dans cette page. Choisissez une attaque, puis validez.</p>
+    <div class="row">
+      <button data-a="1">1. Voir les produits cachés</button><button data-a="2">2. Aspirer les clients</button>
+      <button class="shield" id="shield" aria-pressed="false">Protection : désactivée</button>
+    </div>
+    <div class="cols">
+      <div>
+        <div class="bar">boutique-nova.exemple</div>
+        <form class="card shop" id="form">
+          <h3 id="ftitle">Connexion</h3>
+          <input id="f1" aria-label="Identifiant ou recherche" autocomplete="off" spellcheck="false">
+          <input id="f2" aria-label="Mot de passe" type="password" placeholder="Mot de passe">
+          <button class="send" id="send">Se connecter</button>
+          <div id="page" aria-live="polite" style="margin-top:14px"></div>
+        </form>
+      </div>
+      <div>
+        <div class="bar">Côté serveur : la requête reçue</div>
+        <div class="card">
+          <pre id="sql"></pre>
+          <div id="verdict" aria-live="polite">En attente d’une saisie.</div>
+        </div>
+      </div>
+    </div>
+    <div class="loot" id="loot">
+      <div>Compte admin : protégé</div>
+      <div>Catalogue secret : protégé</div>
+      <div>Fichier clients : protégé</div>
+    </div>
+  </section>
+
+  <section id="cause">
+    <h2>Pourquoi le serveur obéit</h2>
+    <p>Le code colle la saisie directement dans la requête :</p>
+    <pre>sql = f"SELECT * FROM clients WHERE pseudo = '<mark>{pseudo}</mark>' AND mdp = '<mark>{mdp}</mark>'"</pre>
+    <div class="cols">
+      <div class="card">
+        <h3><code>'</code> ferme le texte</h3>
+        <p>La suite de la saisie sort de la valeur et devient du SQL.</p>
+      </div>
+      <div class="card">
+        <h3><code>--</code> efface la suite</h3>
+        <p>Tout ce qui suit est un commentaire, dont la vérification du mot de passe.</p>
+      </div>
+      <div class="card">
+        <h3><code>UNION</code> ajoute une lecture</h3>
+        <p>Les lignes d’une autre table s’affichent avec les résultats normaux.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="preparees">
+    <h2>Les requêtes préparées</h2>
+    <p>On envoie d’abord la forme de la requête, avec des emplacements vides. Les valeurs arrivent ensuite et ne peuvent
+      plus changer cette forme.</p>
+    <div class="row"><button data-e="0">1. Préparer</button><button data-e="1">2. Lier la valeur</button><button
+        data-e="2">3. Exécuter</button></div>
+    <pre class="big" id="eq"></pre>
+    <p class="big" id="ew" aria-live="polite"></p>
+    <div class="cols">
+      <div class="card">
+        <h3 class="bad">Concaténation</h3>
+        <p>Code et saisie forment un seul texte, que la base interprète en entier.</p>
+      </div>
+      <div class="card">
+        <h3 class="good">Préparation</h3>
+        <p>Le code est analysé à part. La saisie reste une donnée, quel que soit son contenu.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="langages">
+    <h2>Le même principe dans chaque langage</h2>
+    <div class="cols">
+      <div>
+        <h3>Python (sqlite3)</h3>
+        <pre>cursor.execute(
+  "SELECT * FROM clients WHERE pseudo = ?",
+  (pseudo,))</pre>
+      </div>
+      <div>
+        <h3>PHP (PDO)</h3>
+        <pre>$st = $pdo->prepare(
+  'SELECT * FROM clients WHERE pseudo = ?');
+$st->execute([$pseudo]);</pre>
+      </div>
+      <div>
+        <h3>Java (JDBC)</h3>
+        <pre>PreparedStatement ps = con.prepareStatement(
+  "SELECT * FROM clients WHERE pseudo = ?");
+ps.setString(1, pseudo);
+ResultSet rs = ps.executeQuery();</pre>
+      </div>
+      <div>
+        <h3>Node.js (mysql2)</h3>
+        <pre>const [rows] = await db.execute(
+  'SELECT * FROM clients WHERE pseudo = ?',
+  [pseudo]);</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="pieges">
+    <h2>Les pièges à éviter</h2>
+    <div class="cols">
+      <div class="card">
+        <h3>Concaténer avant de préparer</h3>
+        <p>Si la saisie est déjà dans le texte, la préparation ne protège rien.</p>
+      </div>
+      <div class="card">
+        <h3>Mettre <code>'?'</code> entre apostrophes</h3>
+        <p>Ce n’est plus un emplacement, mais un simple point d’interrogation.</p>
+      </div>
+      <div class="card">
+        <h3>Noms de colonnes ou de tables</h3>
+        <p>Ils ne se paramètrent pas. Choisissez-les dans une liste autorisée, par exemple pour un tri.</p>
+      </div>
+      <div class="card">
+        <h3>Recherche avec LIKE</h3>
+        <p><code>%</code> et <code>_</code> restent des jokers : échappez-les si l’on cherche ces caractères.</p>
+      </div>
+      <div class="card">
+        <h3>Requêtes brutes d’un ORM</h3>
+        <p>Un ORM protège ses méthodes, pas le SQL que vous assemblez vous-même.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="defense">
+    <h2>Compléter la défense</h2>
+    <p>Les requêtes préparées ferment la faille. Ces mesures limitent les dégâts si un autre problème apparaît.</p>
+    <div class="cols">
+      <div class="card">
+        <h3>Hacher les mots de passe</h3>
+        <p>On compare une empreinte, jamais un mot de passe en clair.</p>
+      </div>
+      <div class="card">
+        <h3>Limiter les droits</h3>
+        <p>Le site n’accède qu’aux données dont il a besoin.</p>
+      </div>
+      <div class="card">
+        <h3>Tester et relire</h3>
+        <p>Revue de code et tests d’injection avant chaque mise en ligne.</p>
+      </div>
+    </div>
+    <h2 style="margin-top:60px">Ne jamais faire confiance à une saisie.</h2>
+    <p>Questions ? Rappel : on ne teste que ses propres systèmes, ou avec une autorisation écrite.</p>
+  </section>
+  <section id="quiz">
+    <h2>À vous de jouer</h2>
+    <div class="cols" id="qz"></div>
+  </section>
+  <div class="hz"></div>
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+    const ATT = ["admin' --", "' --", "' UNION SELECT pseudo, email FROM clients --"];
+    const PROD = [["Casque audio", "59 €"], ["Clavier", "39 €"], ["Prototype secret", "non publié"], ["Remise interne", "-90 %"]];
+    const CLI = [["admin", "admin@exemple.fr"], ["lea", "lea@exemple.fr"], ["hugo", "hugo@exemple.fr"]];
+    let search = false, safe = false;
+    const tbl = r => r.length ? "<table><tr><td><b>Colonne « nom »</b></td><td><b>Colonne « prix »</b></td></tr>" + r.map(x => "<tr><td>" + x.join("</td><td>") + "</td></tr>").join("") + "</table>" : "<p>Aucun résultat.</p>";
+    const norm = s => s.trim().replace(/\s+/g, " ").toLowerCase();
+    function setForm(s) {
+      search = s;
+      $("ftitle").textContent = s ? "Rechercher un produit" : "Connexion";
+      $("send").textContent = s ? "Rechercher" : "Se connecter";
+      $("f2").hidden = s; $("f1").placeholder = s ? "Nom du produit" : "Identifiant";
+      $("page").innerHTML = ""; $("sql").textContent = ""; $("verdict").textContent = "En attente d’une saisie.";
+    }
+    document.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
+      const a = +b.dataset.a; setForm(a > 0); $("f1").value = ATT[a]; $("f2").value = ""; $("send").focus();
+    });
+    $("shield").onclick = () => {
+      safe = !safe; $("shield").setAttribute("aria-pressed", safe);
+      $("shield").textContent = "Protection : " + (safe ? "activée" : "désactivée");
+      $("page").innerHTML = ""; $("sql").textContent = ""; $("verdict").textContent = "En attente d’une saisie.";
+    };
+    function hit(i) { const d = $("loot").children[i]; d.className = "hit"; d.textContent = ["Compte admin : volé", "Catalogue secret : exposé", "Fichier clients : aspiré"][i] }
+    function say(cls, t) { $("verdict").innerHTML = '<p class="status ' + cls + '">' + t + "</p>" }
+    $("form").onsubmit = e => {
+      e.preventDefault();
+      const v = $("f1").value, p = $("f2").value, n = norm(v), i = v.indexOf("--");
+      const head = search ? "SELECT nom, prix FROM produits WHERE nom LIKE '%" : "SELECT * FROM clients WHERE pseudo = '";
+      const tail = search ? "%' AND visible = 1" : "' AND mdp = '" + p + "'";
+      if (safe) $("sql").textContent = (search ? "SELECT nom, prix FROM produits WHERE nom LIKE ? AND visible = 1" : "SELECT * FROM clients WHERE pseudo = ? AND mdp = ?") + "\nvaleurs : " + JSON.stringify(search ? ["%" + v + "%"] : [v, "••••"]);
+      else $("sql").innerHTML = esc(head) + "<mark>" + esc(i < 0 ? v : v.slice(0, i)) + "</mark>" + '<span class="off">' + esc(i < 0 ? "" : v.slice(i)) + esc(i < 0 ? "" : tail) + "</span>" + (i < 0 ? esc(tail) : "");
+      let out = "";
+      if (!search) {
+        const ok = (n === "lea" && p === "soleil") || (!safe && n === "admin' --");
+        out = ok ? "<p><b>Bienvenue " + (n === "lea" ? "Léa" : "administrateur") + ".</b></p>" : "<p>Identifiants incorrects.</p>";
+        if (ok && n !== "lea") { say("bad", "Accès admin sans mot de passe."); hit(0) }
+        else if (!safe && v.includes("'")) say("bad", n === "'" ? "Erreur SQL : la faille se révèle." : "Saisie non reproduite par ce simulateur.");
+        else say("good", ok ? "Connexion légitime." : "Accès refusé.");
+      } else {
+        if (!safe && n === ATT[1]) { out = tbl(PROD); say("bad", "Les produits cachés sont visibles."); hit(1) }
+        else if (!safe && n === norm(ATT[2])) { out = tbl(PROD.concat(CLI)); say("bad", "Les e-mails des clients sortent par la recherche."); hit(1); hit(2) }
+        else if (!safe && v.includes("'")) say("bad", n === "'" ? "Erreur SQL : la faille se révèle." : "Saisie non reproduite par ce simulateur.");
+        else { out = tbl(PROD.slice(0, 2).filter(x => x[0].toLowerCase().includes(n))); say("good", safe && v.includes("'") ? "Attaque bloquée : la saisie reste du texte." : "Recherche normale.") }
+      }
+      $("page").innerHTML = out;
+    };
+    setForm(true);
+    const Q = "SELECT * FROM clients\nWHERE pseudo = '";
+    const ST = [
+      ["lea", "soleil", Q + "<mark>lea</mark>'\nAND mdp = '<mark>soleil</mark>'", "La base cherche un compte qui a ce pseudo <b>et</b> ce mot de passe.", "Bienvenue Léa.", "good"],
+      ["admin", "123", Q + "<mark>admin</mark>'\nAND mdp = '<mark>123</mark>'", "Le pseudo existe, mais le mot de passe est faux : les deux conditions sont exigées.", "Accès refusé.", "good"],
+      ["admin' --", "n’importe quoi", Q + "<mark>admin'</mark> <mark>--</mark><s>'\nAND mdp = '…'</s>", "<b>admin</b> désigne le compte visé. L’apostrophe <b>'</b> ferme le pseudo. <b>--</b> dit à la base d’ignorer la suite. La question devient seulement : « existe-t-il un compte admin ? »", "Bienvenue administrateur.", "bad"],
+      ["admin' --", "n’importe quoi", "SELECT * FROM clients\nWHERE pseudo = <mark>?</mark>\nAND mdp = <mark>?</mark>", "La saisie est transmise à part. La base cherche un pseudo nommé littéralement « admin' -- », qui n’existe pas.", "Accès refusé : attaque bloquée.", "good"]];
+    let step = 0;
+    function show(i) { step = i; const s = ST[i]; $("u").value = s[0]; $("m").value = s[1]; $("q").innerHTML = s[2]; $("why").innerHTML = s[3]; $("res").textContent = ""; document.querySelectorAll("[data-s]").forEach((b, k) => b.setAttribute("aria-pressed", k === i)) }
+    document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => show(+b.dataset.s));
+    $("log").onclick = () => { $("res").textContent = ST[step][4]; $("res").className = "status " + ST[step][5]; if (step === 2) hit(0) };
+    show(0);
+    const EQ = [["SELECT * FROM clients\nWHERE pseudo = <mark>?</mark>", "La base analyse la requête. L’emplacement est encore vide."], ["SELECT * FROM clients\nWHERE pseudo = ?\n\nvaleur 1 : <mark>\"admin' --\"</mark>", "La saisie est attachée à l’emplacement, à côté de la requête."], ["SELECT * FROM clients\nWHERE pseudo = ?\n\nrésultat : 0 ligne", "La base cherche ce pseudo exact. L’apostrophe et les tirets sont de simples caractères."]];
+    function prep(i) { $("eq").innerHTML = EQ[i][0]; $("ew").textContent = EQ[i][1]; document.querySelectorAll("[data-e]").forEach((b, k) => b.setAttribute("aria-pressed", k === i)) }
+    document.querySelectorAll("[data-e]").forEach(b => b.onclick = () => prep(+b.dataset.e)); prep(0);
+    const link = (u, t) => `<a href='${u}' target='_blank' rel='noopener'>${t}</a>`;
+    const PS = link(`https://portswigger.net/web-security/sql-injection`, `PortSwigger : comprendre l’injection SQL (en anglais)`);
+    const PU = link(`https://portswigger.net/web-security/sql-injection/union-attacks`, `PortSwigger : les attaques UNION (en anglais)`);
+    const OW = link(`https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html`, `OWASP : guide de prévention (en anglais)`);
+    [[`Que fait -- dans une requête ?`, [`Il ouvre un commentaire`, `Il supprime la table`], 0, `En SQL, -- transforme le reste de la ligne en commentaire. Dans admin' --, la vérification du mot de passe est écrite après : la base ne la lit plus.`, PS],
+    [`Quelle protection ferme la faille ?`, [`Masquer les erreurs`, `Préparer la requête et lier les valeurs`], 1, `La forme de la requête est fixée par le code et la valeur voyage à part. Masquer les erreurs cache un indice, mais la requête reste modifiable.`, OW],
+    [`Un nom de colonne choisi par l’utilisateur ?`, [`Le passer avec ?`, `Le vérifier dans une liste autorisée`], 1, `Un emplacement ? représente une valeur, pas un nom de table ou de colonne. Le code doit n’accepter que les noms qu’il a prévus.`, OW],
+    [`À quoi sert UNION dans une attaque ?`, [`Ajouter les lignes d’une autre requête aux résultats`, `Chiffrer les résultats`], 0, `Les deux requêtes doivent renvoyer le même nombre de colonnes, avec des types compatibles. La page affiche alors les données volées à la place des données normales.`, PU],
+    [`Pourquoi admin' -- contourne la connexion ?`, [`Le mot de passe a été deviné`, `La condition sur le mot de passe a disparu`], 1, `L’apostrophe ferme le texte du pseudo, puis -- neutralise la suite. La requête ne demande plus que le compte admin.`, PS]
+    ].forEach(([q, r, ok, why, l]) => { const d = document.createElement(`div`); d.className = `card`; d.innerHTML = `<h3>${q}</h3>`; const out = document.createElement(`div`); out.setAttribute(`aria-live`, `polite`); r.forEach((t, k) => { const b = document.createElement(`button`); b.textContent = t; b.style.cssText = `display:block;width:100%;margin-top:8px`; b.onclick = () => { out.innerHTML = `<p class='status ${k === ok ? `good` : `bad`}'>${k === ok ? `Bonne réponse.` : `Pas tout à fait. Réponse : ${r[ok]}.`}</p><p>${why}</p><p>${l}</p>` }; d.append(b) }); d.append(out); $(`qz`).append(d) });
+    const box = (parent) => { const d = document.createElement(`div`); d.className = `card`; d.style.marginTop = `20px`; d.setAttribute(`aria-live`, `polite`); $(parent).append(d); return d };
+    const list = (title, items) => `<h3>${title}</h3><ol>${items.map(x => `<li>${x}</li>`).join(``)}</ol>`;
+    const ad = box(`admin`);
+    const AD = [
+      [`Le formulaire envoie au serveur le pseudo lea et le mot de passe soleil.`, `Le code colle ces deux textes entre les apostrophes de la requête.`, `La base teste chaque ligne : seule celle de Léa remplit les deux conditions.`, `Une ligne est renvoyée, donc le site ouvre une session au nom de Léa.`],
+      [`Le pseudo admin est correct, le mot de passe 123 est faux.`, `Avec AND, les deux conditions doivent être vraies en même temps.`, `Aucune ligne n’est renvoyée.`, `Le site refuse l’accès, sans préciser lequel des deux champs est faux.`],
+      [`L’attaquant connaît ou devine seulement le nom du compte : admin.`, `L’apostrophe qu’il tape ferme le texte ouvert par le développeur.`, `Les deux tirets mettent en commentaire la fin de la requête.`, `La base exécute uniquement : SELECT * FROM clients WHERE pseudo = 'admin'.`, `La ligne admin est renvoyée : le site croit que le mot de passe était bon.`, `Impact : accès à l’espace d’administration et à tout ce que ce rôle permet.`],
+      [`La requête est préparée avec deux emplacements vides.`, `La base analyse sa forme avant de recevoir les valeurs.`, `admin' -- est comparé tel quel à chaque pseudo, apostrophe et tirets compris.`, `Aucun compte ne porte ce nom : la connexion échoue.`, `En vrai projet, on ajoute le hachage des mots de passe et une limite de tentatives.`]];
+    const [left, right] = document.querySelectorAll(`#admin .cols>.card`);
+    const xl = document.createElement(`div`), xr = document.createElement(`div`); left.append(xl); right.append(xr);
+    const vuln = `query = f"SELECT * FROM clients WHERE pseudo = '{pseudo}' AND mdp = '{mdp}'"\ncursor.execute(query)`;
+    const prot = `query = "SELECT * FROM clients WHERE pseudo = ? AND mdp = ?"\ncursor.execute(query, (pseudo, mdp))`;
+    const Y = `<b class='good'>vrai</b>`, N = `<b class='bad'>faux</b>`, X = `<b class='bad'>ignoré</b>`;
+    const EV = [
+      { v: [[N, N, `écarté`], [Y, Y, `<b>retenu</b>`], [N, N, `écarté`]], a: `Les deux valeurs sont ordinaires : elles restent à leur place, entre les apostrophes.`, c: `Seul le compte lea remplit les deux conditions. La connexion est légitime.` },
+      { v: [[Y, N, `écarté`], [N, N, `écarté`], [N, N, `écarté`]], a: `Le pseudo est bon, mais 123 n’est pas le mot de passe de admin.`, c: `Une condition fausse suffit à rejeter la ligne avec AND. C’est ce contrôle que l’attaque va supprimer.` },
+      { v: [[Y, X, `<b class='bad'>retenu</b>`], [N, X, `écarté`], [N, X, `écarté`]], a: `admin : le compte visé. ' : ferme le texte du pseudo. espace puis -- : débute un commentaire. n’importe quoi : placé dans le commentaire, il n’est jamais lu.`, c: `Le mot de passe n’est pas faux ou juste : il n’est plus vérifié du tout.` },
+      { v: [[N, N, `écarté`], [N, N, `écarté`], [N, N, `écarté`]], a: `Valeur 1 : le texte entier admin' --. Valeur 2 : n’importe quoi. L’apostrophe et les tirets ne sont que des caractères.`, c: `Le texte admin' -- est différent du pseudo admin. La condition sur le mot de passe existe toujours.` }];
+    const detail = () => {
+      const e = EV[step];
+      xl.innerHTML = `<h3 style='margin-top:22px'>Le code exécuté par le serveur</h3><pre>${esc(step === 3 ? prot : vuln)}</pre><h3>Ce que devient la saisie</h3><p>${e.a}</p>` + (step === 3 ? `<h3 style='margin-top:18px'>Avant et après</h3><table><tr><td></td><td><b>Vulnérable</b></td><td><b>Préparée</b></td></tr><tr><td>L’apostrophe</td><td>ferme le texte</td><td>simple caractère</td></tr><tr><td>Les tirets</td><td>commentaire</td><td>simples caractères</td></tr><tr><td>Mot de passe</td><td>non vérifié</td><td>vérifié</td></tr><tr><td>Résultat</td><td class='bad'>accès admin</td><td class='good'>refus</td></tr></table>` : ``);
+      xr.innerHTML = `<h3 style='margin-top:22px'>La base teste chaque compte</h3><table><tr><td><b>Compte</b></td><td><b>Pseudo</b></td><td><b>Mot de passe</b></td><td><b>Ligne</b></td></tr>${[`admin`, `lea`, `hugo`].map((u, i) => `<tr><td>${u}</td><td>${e.v[i].join(`</td><td>`)}</td></tr>`).join(``)}</table><p><b>Conclusion :</b> ${e.c}</p>`
+    };
+    document.querySelectorAll(`[data-s]`).forEach(b => b.addEventListener(`click`, detail)); detail();
+    const showAd = () => { ad.innerHTML = list(`Ce qui se passe, étape par étape`, AD[step]) };
+    document.querySelectorAll(`[data-s]`).forEach(b => b.addEventListener(`click`, showAd)); showAd();
+    $(`log`).addEventListener(`click`, () => { ad.innerHTML = list(`Ce qui se passe, étape par étape`, AD[step]) + `<pre>[serveur] POST /connexion pseudo=${esc($(`u`).value)}\n[base]    lignes renvoyées : ${step === 0 || step === 2 ? 1 : 0}\n[serveur] ${step === 0 ? `session ouverte : lea (client)` : step === 2 ? `session ouverte : admin (administrateur)` : `connexion refusée`}</pre>` + (step === 2 ? `<p><b>Indices pour le détecter :</b> une apostrophe ou -- dans un pseudo, puis une connexion admin réussie. ${PS}</p>` : ``) });
+    const sd = box(`demo`);
+    $(`form`).addEventListener(`submit`, () => {
+      if (!search) return; const v = $(`f1`).value, n = norm(v); let h;
+      if (safe) h = list(`Pourquoi la protection tient`, [`La forme de la requête est préparée avant de lire la saisie.`, `Toute la saisie devient le texte recherché par LIKE.`, `La condition visible = 1 reste active.`, `Aucune autre table ne peut être ajoutée.`]) + `<p>${OW}</p>`;
+      else if (n === ATT[1]) h = list(`Produits cachés : le détail`, [`L’apostrophe ferme le texte de la recherche, ouvert avec le joker %.`, `La recherche devient LIKE '%' : tous les noms correspondent.`, `Les tirets suppriment la condition visible = 1.`, `Résultat : 4 produits au lieu de 2, dont un prototype et une remise interne.`, `Impact : fuite d’informations commerciales confidentielles.`]) + `<p>${PS}</p>`;
+      else if (n === norm(ATT[2])) h = list(`Vol du fichier clients : le détail`, [`L’apostrophe ferme le texte, comme dans l’attaque précédente.`, `UNION SELECT ajoute une seconde requête qui lit la table clients.`, `Elle demande 2 colonnes, pseudo et email, comme la première demande nom et prix.`, `La page affiche les pseudos dans la colonne nom et les e-mails dans la colonne prix.`, `Les tirets neutralisent la fin de la requête d’origine.`, `Impact : 3 e-mails exposés, risque d’hameçonnage et violation de données au sens du RGPD.`]) + `<p>Un attaquant doit d’abord découvrir les noms des tables et le nombre de colonnes : cette démo les suppose connus. ${PU}</p>`;
+      else if (n === `'`) h = list(`Le test de l’apostrophe`, [`Une apostrophe seule laisse un texte non fermé.`, `La base ne peut pas lire la requête et renvoie une erreur de syntaxe.`, `L’attaquant en déduit que sa saisie est lue comme du SQL.`]);
+      else h = list(`Recherche normale`, [`La saisie ne contient pas de SQL.`, `La condition visible = 1 masque les produits internes.`, `Seuls les produits publics qui correspondent sont affichés.`]);
+      sd.innerHTML = h + `<pre>[serveur] GET /recherche q=${esc(v)}\n[base]    lignes renvoyées : ${$(`page`).querySelectorAll(`tr`).length ? $(`page`).querySelectorAll(`tr`).length - 1 : 0}</pre>`
+    });
+    [$(`shield`), ...document.querySelectorAll(`[data-a]`)].forEach(b => b.addEventListener(`click`, () => { sd.innerHTML = `<p>Lancez la recherche pour voir l’explication détaillée.</p>` }));
+    sd.innerHTML = `<p>Lancez la recherche pour voir l’explication détaillée.</p>`;
+    box(`types`).innerHTML = list(`Comment un attaquant avance, en général`, [`Repérer un champ qui réagit anormalement, par exemple à une apostrophe.`, `Comprendre quel type de requête se cache derrière.`, `Choisir une technique selon ce que la page affiche.`, `Extraire ou modifier des données selon les droits du compte.`]) + `<p>${PS}</p>`;
+    box(`cause`).innerHTML = list(`La chaîne de la faille`, [`Une donnée vient de l’extérieur : formulaire, URL, cookie ou API.`, `Le code la concatène dans le texte SQL.`, `La base ne sait plus qui a écrit quoi.`, `La donnée modifie la logique de la requête.`]) + `<p>${OW}</p>`;
+    box(`defense`).innerHTML = `<h3>Pour apprendre et s’exercer</h3><p>${PS}<br>${PU}<br>${OW}</p>`;
+    const IDS = ["accueil", "danger", "owasp", "reel", "types", "admin", "demo", "cause", "preparees", "langages", "pieges", "defense", "quiz"];
+    const pager = document.createElement("div"); pager.className = "pager";
+    pager.innerHTML = '<button id="prev">Précédent</button><span id="num"></span><button id="next">Suivant</button>';
+    document.querySelector("body>.hz:last-of-type").before(pager);
+    let cur = 0;
+    function route() { cur = Math.max(0, IDS.indexOf(location.hash.slice(1))); IDS.forEach((id, k) => $(id).classList.toggle("on", k === cur)); document.querySelectorAll("nav a").forEach(a => a.hash === "#" + IDS[cur] ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")); $("num").textContent = (cur + 1) + " / " + IDS.length; setTimeout(() => scrollTo({ top: 0, behavior: "instant" }), 0) }
+    function go(n) { if (IDS[n]) location.hash = IDS[n] }
+    $("prev").onclick = () => go(cur - 1); $("next").onclick = () => go(cur + 1);
+    addEventListener("keydown", e => { if (e.target.tagName === "INPUT" || e.altKey || e.ctrlKey || e.metaKey) return; if (e.key === "ArrowRight") go(cur + 1); if (e.key === "ArrowLeft") go(cur - 1) });
+    addEventListener("hashchange", route); route();
+  </script>
+</body>
+
+</html>
